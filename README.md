@@ -21,4 +21,4 @@ Stadium Pulse is a Flask-based sports scoreboard project that tracks live games 
 
 ## Status
 
-This project is currently in development.
+This project is not finished, custom sounds NFl/NBA to be added still
