@@ -1,0 +1,17 @@
+{
+  "name": "Stadium Pulse",
+  "short_name": "Stadium Pulse",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#070A12",
+  "theme_color": "#070A12",
+  "icons": [
+  { 
+    "src": "/static/icons/stadiumPulseLogo.png", 
+    "sizes": "512x512", 
+    "type": "image/png",
+    "purpose": "any maskable"
+  }
+  ]
+}

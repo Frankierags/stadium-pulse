@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+<meta name="theme-color" content="#070A12">
+<link rel="icon" href="{{ url_for('static', filename='icons/stadiumPulseLogo.png') }}">
+
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Stadium Pulse</title>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+
+<body>
+  <div class="bg">
+    <div class="grain"></div>
+    <div class="glow glow-a"></div>
+    <div class="glow glow-b"></div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">
+  <img 
+  src="{{ url_for('static', filename='icons/stadiumPulseLogo.png') }}" 
+  alt="Stadium Pulse Logo"
+  class="logoImg"
+  >
+</div>
+
+      <div class="brandText">
+        <div class="name">Stadium Pulse</div>
+        <div class="tag">Pick a league. Pick a team. Feel the game.</div>
+      </div>
+    </div>
+
+    <div class="status">
+      <span class="pill">
+        <span class="liveDot" aria-hidden="true"></span>
+        Ready
+      </span>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="heroLeft">
+        <h1 class="title">Your teams, <span class="accent">right now</span>.</h1>
+        <p class="subtitle">
+          Stadium Pulse is a clean scoreboard hub. Start by choosing a league and your team.
+        </p>
+
+        <div class="card">
+          <div class="cardHeader">
+            <div>
+              <div class="cardTitle">Get started</div>
+              <div class="cardHint">Who's Your Team?</div>
+            </div>
+            <div class="mini">
+              <div class="miniLabel">Selection</div>
+              <div class="miniValue" id="miniValue">None</div>
+            </div>
+          </div>
+
+          <div class="form">
+            <div class="field">
+              <label for="league">League</label>
+              <div class="selectWrap">
+                <select id="league">
+                  <option value="" selected disabled>Select a league</option>
+                  <option value="MLB">MLB</option>
+                  <option value="NFL">NFL</option>
+                  <option value="NHL">NHL</option>
+                </select>
+                <span class="chev" aria-hidden="true">▾</span>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="team">Team</label>
+              <div class="selectWrap">
+                <select id="team" disabled>
+                  <option value="" selected disabled>Select a team</option>
+                </select>
+                <span class="chev" aria-hidden="true">▾</span>
+              </div>
+            </div>
+
+            <div class="actions">
+              <button class="btn secondary" id="resetBtn" type="button">Reset</button>
+              <button class="btn primary" id="continueBtn" type="button" disabled>
+                Continue
+                <span class="arrow" aria-hidden="true">→</span>
+              </button>
+            </div>
+
+            <div class="note" id="note">
+              Tip: Start with your favorite team — we’ll build the scoreboard next.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="heroRight">
+        <div class="preview">
+          <div class="previewTop">
+            <div class="previewTitle">Preview</div>
+            <div class="previewPill" id="previewPill">No team selected</div>
+          </div>
+
+          <div class="scoreCard" id="scoreCard">
+            <div class="scoreRow">
+              <div class="teamBlock">
+                <div class="teamName" id="homeTeam">Home</div>
+                <div class="teamMeta" id="homeMeta">—</div>
+              </div>
+              <div class="scoreBlock">
+                <div class="score" id="homeScore">—</div>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="scoreRow">
+              <div class="teamBlock">
+                <div class="teamName" id="awayTeam">Away</div>
+                <div class="teamMeta" id="awayMeta">—</div>
+              </div>
+              <div class="scoreBlock">
+                <div class="score" id="awayScore">—</div>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="footerRow">
+              <div class="muted" id="gameStatus">Choose a league and team to begin.</div>
+              <div class="spark" aria-hidden="true"></div>
+            </div>
+          </div>
+
+          <div class="smallPrint">
+            This is a UI preview. Next step: connect live scores via Flask endpoints.
+          </div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <script src="{{ url_for('static', filename='main.js') }}"></script>
+  <script>
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("{{ url_for('static', filename='sw.js') }}");
+  }
+</script>
+
+</body>
+</html>

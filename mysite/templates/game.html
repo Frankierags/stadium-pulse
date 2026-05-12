@@ -1,0 +1,482 @@
+<!doctype html>
+<html>
+<head>
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <meta name="theme-color" content="#070A12">
+  <link rel="icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
+  <script src="{{ url_for('static', filename='teamThemes.js') }}"></script>
+
+  <meta charset="utf-8">
+  <title>Stadium Pulse – Game</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+
+<body>
+  <div id="eventBanner" class="eventBanner"></div>
+  <div class="logoBg">
+    <div class="logoSide left" id="logoLeft"></div>
+    <div class="logoSide right" id="logoRight"></div>
+  </div>
+
+  <div class="container">
+    <div class="backRow">
+      <button class="backBtn" onclick="window.location.href='/'">← Back</button>
+    </div>
+
+    <button class="btn secondary" id="soundBtn" type="button">Enable Sound</button>
+    <button class="btn secondary" id="testSoundBtn" type="button">Test Score Sound</button>
+    <button class="btn secondary" id="testHRBtn" type="button">Test Home Run</button>
+    <button class="btn secondary" id="testWinBtn" type="button">Test Win</button>
+
+    <h1>{{ team }}</h1>
+    <p class="muted">{{ league }}</p>
+
+    <div class="scoreCard">
+      <div class="scoreRow">
+        <div class="teamBlock">
+          <div class="teamName">{{ team }}</div>
+          <div class="teamMeta">Home</div>
+        </div>
+        <div class="scoreBlock">
+          <div class="score">—</div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="scoreRow">
+        <div class="teamBlock">
+          <div class="teamName">Opponent</div>
+          <div class="teamMeta">Away</div>
+        </div>
+        <div class="scoreBlock">
+          <div class="score">—</div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="liveBar" id="liveBar" style="display:none;">
+        <div class="liveLeft">
+          <span class="chip" id="inningChip">—</span>
+          <span class="chip" id="countChip">—</span>
+          <span class="outs">
+            <span class="outDot" id="out1"></span>
+            <span class="outDot" id="out2"></span>
+            <span class="outDot" id="out3"></span>
+          </span>
+        </div>
+
+        <div class="bases">
+          <span class="base second" id="base2"></span>
+          <span class="base third" id="base3"></span>
+          <span class="base first" id="base1"></span>
+          <span class="base home"></span>
+        </div>
+      </div>
+
+      <div class="liveNames" id="liveNames" style="display:none;">
+        <div class="liveNameRow">
+          <span class="muted">Batter</span>
+          <span class="liveName" id="batterName">—</span>
+        </div>
+        <div class="liveNameRow">
+          <span class="muted">Pitcher</span>
+          <span class="liveName" id="pitcherName">—</span>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="footerRow">
+        <div class="muted">No game data yet</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const league = "{{ league }}";
+  const team = "{{ team }}";
+
+  let soundEnabled = false;
+  let lastPlayId = null;
+  let alreadyPlayedWin = false;
+  let currentGame = null;
+  
+
+  const hrAudio = new Audio("/static/audio/whoomp-there-it-is.mp3");
+  const winAudio = new Audio("/static/audio/gocubsgo.mp3");
+  const scoreAudio = new Audio("/static/audio/whoomp-there-it-is.mp3");
+
+  scoreAudio.volume = 1.0;
+  hrAudio.volume = 0.85;
+  winAudio.volume = 0.95;
+
+  const soundBtn = document.getElementById("soundBtn");
+  const testSoundBtn = document.getElementById("testSoundBtn");
+  const testHRBtn = document.getElementById("testHRBtn");
+  const testWinBtn = document.getElementById("testWinBtn");
+
+if (testSoundBtn) {
+  testSoundBtn.addEventListener("click", () => {
+    scoreAudio.currentTime = 0;
+    scoreAudio.play().catch(() => {});
+    showEventBanner("SCORE");
+    triggerTeamLights("score", currentGame);
+  });
+}
+
+if (testHRBtn) {
+  testHRBtn.addEventListener("click", () => {
+    hrAudio.currentTime = 0;
+    hrAudio.play().catch(() => {});
+    showEventBanner("HOME RUN");
+    triggerTeamLights("homerun", currentGame);
+  });
+}
+
+if (testWinBtn) {
+  testWinBtn.addEventListener("click", () => {
+    winAudio.currentTime = 0;
+    winAudio.play().catch(() => {});
+    showEventBanner("WIN");
+    triggerTeamLights("win-strobe", currentGame);
+  });
+}
+
+  function formatChicagoTime(utcString) {
+    if (!utcString) return "";
+    const d = new Date(utcString);
+    return d.toLocaleString("en-US", {
+      timeZone: "America/Chicago",
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit"
+    });
+  }
+
+  function showEventBanner(text) {
+  const banner = document.getElementById("eventBanner");
+  if (!banner) return;
+
+  banner.textContent = text;
+  banner.classList.remove("show");
+
+  void banner.offsetWidth; // resets animation
+
+  banner.classList.add("show");
+}
+  function isLiveStatus(status) {
+    const s = (status || "").toUpperCase();
+    return s.includes("IN_PROGRESS") || s.includes("IN PROGRESS") || s.includes("LIVE");
+  }
+
+  function pollDelayForStatus(status) {
+    const s = (status || "").toUpperCase();
+    if (s.includes("FINAL")) return 0;
+    if (isLiveStatus(s)) return 1000;
+    if (s.includes("SCHEDULED") || s.includes("PRE") || s.includes("WARMUP")) return 30000;
+    return 30000;
+  }
+  function getTrackedTeamName(game = null) {
+  if (!game) return team;
+
+  const selectedTeamId = getSelectedTeamId(game);
+  const teamIsHome = selectedTeamId === game.home?.id;
+
+  return teamIsHome ? game.home?.name : game.away?.name;
+}
+
+function triggerTeamLights(effect, game = null) {
+  const trackedTeam = getTrackedTeamName(game);
+
+  fetch("/api/wled/score", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      team: trackedTeam,
+      effect: effect,
+      duration: 15,
+      home: game?.home?.name,
+      away: game?.away?.name
+    })
+  }).catch(err => console.log("WLED effect error:", err));
+}
+
+  function getSelectedTeamId(game) {
+    const selected = team.toLowerCase();
+
+    if ((game.home?.name || "").toLowerCase() === selected) {
+      return game.home?.id;
+    }
+
+    if ((game.away?.name || "").toLowerCase() === selected) {
+      return game.away?.id;
+    }
+
+    return null;
+  }
+  function applySideColors(game) {
+  if (!window.TEAM_THEMES) {
+    console.warn("TEAM_THEMES is not loaded");
+    return;
+  }
+
+  const rows = document.querySelectorAll(".scoreRow");
+
+  const homeTheme = window.TEAM_THEMES[game.home?.name] || { a: "#444444", b: "#999999" };
+  const awayTheme = window.TEAM_THEMES[game.away?.name] || { a: "#444444", b: "#999999" };
+
+  if (rows[0]) {
+    rows[0].style.setProperty("--side-a", homeTheme.a);
+    rows[0].style.setProperty("--side-b", homeTheme.b);
+  }
+
+  if (rows[1]) {
+    rows[1].style.setProperty("--side-a", awayTheme.a);
+    rows[1].style.setProperty("--side-b", awayTheme.b);
+  }
+
+  const logoBg = document.querySelector(".logoBg");
+
+  if (logoBg) {
+    logoBg.style.setProperty("--left-a", homeTheme.a);
+    logoBg.style.setProperty("--left-b", homeTheme.b);
+    logoBg.style.setProperty("--right-a", awayTheme.a);
+    logoBg.style.setProperty("--right-b", awayTheme.b);
+  }
+}
+
+  function setScoreboard(g) {
+    currentGame = g;
+    const footer = document.querySelector(".footerRow .muted");
+    const teamNames = document.querySelectorAll(".teamName");
+    const scores = document.querySelectorAll(".score");
+    const metas = document.querySelectorAll(".teamMeta");
+
+    if (teamNames[0]) teamNames[0].textContent = g.home?.name ?? "—";
+    if (teamNames[1]) teamNames[1].textContent = g.away?.name ?? "—";
+
+    if (scores[0]) scores[0].textContent = g.home?.score ?? "—";
+    if (scores[1]) scores[1].textContent = g.away?.score ?? "—";
+
+    if (metas[0]) metas[0].textContent = "Home";
+    if (metas[1]) metas[1].textContent = "Away";
+
+    const when = formatChicagoTime(g.startTimeUTC);
+    if (footer) footer.textContent = `${g.status} • ${when} CT • ${g.gameType || ""}`.trim();
+
+    const left = document.getElementById("logoLeft");
+    const right = document.getElementById("logoRight");
+
+    if (left && right && g.home?.id && g.away?.id) {
+      left.style.backgroundImage = `url('https://www.mlbstatic.com/team-logos/${g.home.id}.svg')`;
+      right.style.backgroundImage = `url('https://www.mlbstatic.com/team-logos/${g.away.id}.svg')`;
+    }
+    applySideColors(g);
+    fetch("/api/wled/static", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+     home: g.home?.name,
+     away: g.away?.name
+    })
+}).catch(err => console.log("WLED static error:", err));
+  }
+
+  function hideLiveUIIfPresent() {
+    const liveBar = document.getElementById("liveBar");
+    const liveNames = document.getElementById("liveNames");
+
+    if (liveBar) liveBar.style.display = "none";
+    if (liveNames) liveNames.style.display = "none";
+  }
+
+  async function updateLiveAndSounds(game) {
+    if (!game?.gamePk) return;
+    if (!isLiveStatus(game.status)) return;
+
+    const r = await fetch(`/api/mlb/live?gamePk=${encodeURIComponent(game.gamePk)}`);
+    const j = await r.json();
+
+    if (!j.ok || !j.live) return;
+
+    const live = j.live;
+
+    const liveBar = document.getElementById("liveBar");
+    const liveNames = document.getElementById("liveNames");
+
+    if (liveBar) liveBar.style.display = "flex";
+    if (liveNames) liveNames.style.display = "block";
+
+    const inningChip = document.getElementById("inningChip");
+    const countChip = document.getElementById("countChip");
+
+    if (inningChip) {
+      const half = (live.half || "").toUpperCase();
+      inningChip.textContent = `${half === "BOTTOM" ? "BOT" : "TOP"} ${live.inning ?? "—"}`;
+    }
+
+    if (countChip) {
+      if (live.balls != null && live.strikes != null) {
+        countChip.textContent = `${live.balls}-${live.strikes}`;
+      } else {
+        countChip.textContent = "—";
+      }
+    }
+
+    const outs = Number(live.outs ?? 0);
+
+    ["out1", "out2", "out3"].forEach((id, idx) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("on", idx < outs);
+    });
+
+    document.getElementById("base1")?.classList.toggle("on", !!live.onFirst);
+    document.getElementById("base2")?.classList.toggle("on", !!live.onSecond);
+    document.getElementById("base3")?.classList.toggle("on", !!live.onThird);
+
+    const batterName = document.getElementById("batterName");
+    const pitcherName = document.getElementById("pitcherName");
+
+    if (batterName) batterName.textContent = live.batter || "—";
+    if (pitcherName) pitcherName.textContent = live.pitcher || "—";
+
+    const selectedTeamId = getSelectedTeamId(game);
+
+    if (live.playId !== null && live.playId !== lastPlayId) {
+      lastPlayId = live.playId;
+      const eventType = (live.eventType || "").toLowerCase();
+
+      if (eventType === "strikeout") showEventBanner("STRIKEOUT");
+      if (eventType === "walk") showEventBanner("WALK");
+      if (eventType === "single") showEventBanner("BASE HIT");
+      if (eventType === "double") showEventBanner("DOUBLE");
+      if (eventType === "triple") showEventBanner("TRIPLE");
+      if (eventType === "home_run") showEventBanner("HOME RUN");
+
+      const myTeamScored =
+        selectedTeamId &&
+        live.battingTeamId === selectedTeamId &&
+        (live.eventType === "score" || live.eventType === "run");
+
+      const myTeamHitHomeRun =
+        selectedTeamId &&
+        live.battingTeamId === selectedTeamId &&
+        live.eventType === "home_run";
+
+      if (myTeamScored) {
+        scoreAudio.currentTime = 0;
+        scoreAudio.play().catch(() => {});
+      }
+
+      if (myTeamHitHomeRun) {
+        hrAudio.currentTime = 0;
+        hrAudio.play().catch(() => {});
+      }
+    }
+  }
+
+  async function loadNextThenPoll() {
+    const res = await fetch(`/api/next?league=MLB&team=${encodeURIComponent(team)}`);
+    const data = await res.json();
+
+    if (!data.ok || !data.game || !data.game.found) {
+      const footer = document.querySelector(".footerRow .muted");
+      if (footer) footer.textContent = data.error || "No upcoming game found.";
+      hideLiveUIIfPresent();
+      return;
+    }
+
+    let game = data.game;
+    setScoreboard(game);
+    hideLiveUIIfPresent();
+
+    const gamePk = game.gamePk;
+    if (!gamePk) return;
+
+    let lastMyScore = null;
+
+    async function tick() {
+      const r = await fetch(`/api/mlb/game?gamePk=${encodeURIComponent(gamePk)}`);
+      const j = await r.json();
+
+  if (j.ok && j.game && j.game.found) {
+    game = j.game;
+    setScoreboard(game);
+  }
+
+  // ----------------------------
+  // SCORE CHANGE DETECTION (FIX)
+  // ----------------------------
+  const selectedTeamId = getSelectedTeamId(game);
+  const teamIsHome = selectedTeamId === game.home?.id;
+
+  const myScore = teamIsHome ? game.home?.score : game.away?.score;
+
+  if (
+  myScore != null &&
+  lastMyScore != null &&
+  myScore > lastMyScore
+) {
+  if (soundEnabled) {
+    scoreAudio.currentTime = 0;
+    scoreAudio.play().catch(() => {});
+  }
+
+  fetch("/api/wled/score", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      team: teamIsHome ? game.home?.name : game.away?.name
+    })
+  }).catch(err => console.log("WLED score error:", err));
+}
+
+  if (myScore != null) {
+    lastMyScore = myScore;
+  }
+
+  // keep your existing live updates (HR, bases, etc.)
+  await updateLiveAndSounds(game);
+
+  const status = (game.status || "").toUpperCase();
+
+  // Win sound (once)
+  if (soundEnabled && status.includes("FINAL") && !alreadyPlayedWin) {
+    const myFinalScore = teamIsHome ? game.home?.score : game.away?.score;
+    const oppFinalScore = teamIsHome ? game.away?.score : game.home?.score;
+
+    if (myFinalScore != null && oppFinalScore != null && myFinalScore > oppFinalScore) {
+      alreadyPlayedWin = true;
+      winAudio.currentTime = 0;
+      winAudio.play().catch(() => {});
+      showEventBanner("WIN");
+      triggerTeamLights("win-strobe", game);
+    }
+  }
+
+  // Hide live UI when not live
+  if (!isLiveStatus(status)) hideLiveUIIfPresent();
+
+  const delay = pollDelayForStatus(game.status);
+  if (delay > 0) setTimeout(tick, delay);
+}
+
+    const delay = pollDelayForStatus(game.status);
+    if (delay > 0) setTimeout(tick, delay);
+  }
+
+  loadNextThenPoll();
+</script>
+
+<script>
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("{{ url_for('static', filename='sw.js') }}");
+  }
+</script>
+
+</body>
+</html>
